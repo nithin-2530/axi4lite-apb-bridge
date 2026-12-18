@@ -1,0 +1,37 @@
+[tasks]
+prove_clean
+cover_clean
+bug_penable
+bug_bvalid
+bug_pstrb
+
+[options]
+prove_clean: mode prove
+prove_clean: depth 16
+
+cover_clean: mode cover
+cover_clean: depth 24
+
+bug_penable: mode bmc
+bug_penable: depth 12
+
+bug_bvalid: mode bmc
+bug_bvalid: depth 12
+
+bug_pstrb: mode bmc
+bug_pstrb: depth 15
+
+[engines]
+smtbmc yices
+
+[script]
+prove_clean: read -formal axi4lite_to_apb.sv axi_apb_formal.sv
+cover_clean: read -formal axi4lite_to_apb.sv axi_apb_formal.sv
+bug_penable: read -formal -DBUG_PENABLE_EARLY axi4lite_to_apb.sv axi_apb_formal.sv
+bug_bvalid:  read -formal -DBUG_BVALID_DROP   axi4lite_to_apb.sv axi_apb_formal.sv
+bug_pstrb:   read -formal -DBUG_READ_PSTRB_LEAK axi4lite_to_apb.sv axi_apb_formal.sv
+prep -top axi_apb_formal
+
+[files]
+../rtl/axi4lite_to_apb.sv
+axi_apb_formal.sv
