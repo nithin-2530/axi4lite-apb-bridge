@@ -1,0 +1,21 @@
+# Build and simulation outputs
+sim_build/
+*.vvp
+*.vcd
+*.fst
+*.ghw
+
+# SymbiYosys generated directories
+formal/bridge/
+formal/bridge_*/
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
