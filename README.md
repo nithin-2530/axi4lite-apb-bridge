@@ -4,30 +4,21 @@ A parameterized SystemVerilog bridge (`axi4lite_to_apb`) from an AXI4-Lite slave
 
 Everything runs on open-source tools (`iverilog`, `yosys`, `sby`, `yices-smt2`, `gtkwave`). I built and tested it locally on Windows using the YosysHQ OSS CAD Suite.
 
-## Why AXI4-Lite to APB4 is trickier than it looks
+## Protocol Details Handled
 
-On paper both buses look simple, but there are a few edge cases where naive bridges break:
+- **Independent `AW` and `W` capture:** AXI4-Lite allows `AWVALID` before `WVALID`, `WVALID` before `AWVALID`, or both on the same cycle. Each channel latches independently (`aw_captured`, `w_captured`) and the APB transfer starts once both arrive.
+- **Registered `READY` outputs:** `awready`, `wready`, and `arready` are driven strictly from internal FSM state and capture flags rather than incoming `VALID` signals, avoiding combinational `VALID -> READY` paths across the bus boundary.
+- **Read/write arbitration:** In-progress partial writes hold priority while `aw_captured` or `w_captured` is set; otherwise a registered `rd_grant` flag grants waiting reads and gives a pending `arvalid` immediate turn after a write completes so write bursts cannot starve reads.
+- **APB4 read strobes (`PSTRB`):** Drives `PSTRB = 4'b0000` on all APB read transfers as required by the AMBA APB4 specification (Section 3.1.2).
 
-1. **Skewed write channels (`AW` and `W`):** An AXI4-Lite master is allowed to send `AWVALID` cycles before `WVALID`, `WVALID` before `AWVALID`, or both together. The bridge captures each channel independently (`aw_captured`, `w_captured`) and only kicks off the APB transfer once both have arrived.
-2. **No combinational `VALID -> READY` loops:** `awready`, `wready`, and `arready` depend only on the internal FSM state and capture flags—never on incoming `awvalid`/`wvalid`/`arvalid` on the same clock.
-3. **Read/write contention:** Writes take priority while a partial `AW` or `W` is already sitting in the capture registers; otherwise a registered `rd_grant` bit lets waiting reads in without starving either channel (and gives a waiting `arvalid` immediate turn right after a write finishes).
-4. **APB4 `PSTRB` on reads:** Section 3.1.2 of the APB4 spec requires `PSTRB` to stay `0` during reads. Forgetting to clear `pstrb` after a write is an easy bug to miss in basic directed tests.
+## Files
 
-## Repo Layout
-
-```text
-axi4lite-apb-bridge/
-├── rtl/
-│   ├── axi4lite_to_apb.sv     # AXI4-Lite slave -> APB4 master bridge + formal invariants
-│   └── apb_regfile_timer.sv   # Test APB4 peripheral (timer, scratch regs, wait states, PSLVERR)
-├── tb/
-│   └── tb_axi4lite_apb.sv     # Protocol monitor, byte scoreboard, directed + 500 random txns
-├── formal/
-│   ├── axi_apb_formal.sv      # AXI master assumptions, protocol assertions, cover points
-│   └── bridge.sby             # SymbiYosys config (prove, cover, and 3 BMC bug tasks)
-├── run_regression.py          # Runs all 4 sims and 5 formal tasks
-└── NOTES.md                   # FSM details, k-induction notes, and SVA equivalents for interviews
-```
+- `rtl/axi4lite_to_apb.sv` - Parameterized AXI4-Lite slave to APB4 master bridge and `FORMAL` state invariants.
+- `rtl/apb_regfile_timer.sv` - APB4 timer/scratch register peripheral with configurable wait states and `PSLVERR` responses.
+- `tb/tb_axi4lite_apb.sv` - Directed + randomized self-checking testbench with bus protocol checks and byte-accurate scoreboard.
+- `formal/axi_apb_formal.sv` & `formal/bridge.sby` - SymbiYosys k-induction proof, cover checks, and BMC bug-hunting tasks.
+- `run_regression.py` - Runs all 4 simulation targets and 5 SymbiYosys tasks.
+- `NOTES.md` - FSM notes, k-induction details, and concurrent SVA equivalents.
 
 ## Test Peripheral Register Map (`apb_regfile_timer.sv`)
 
@@ -40,7 +31,7 @@ Used in simulation to exercise byte strobes, programmable wait states (`cfg_wait
 | `0x08` | `COUNT` | RW | 32-bit down-counter |
 | `0x0C`..`0x18` | `SCRATCH0..3` | RW | 4x 32-bit scratch registers (supports `PSTRB`) |
 | `0x1C` | `STATUS` | RO | `[0]` running, `[1]` sticky underflow (writes return `PSLVERR`) |
-| `>= 0x20` / unaligned | — | — | Returns `PSLVERR` |
+| `>= 0x20` / unaligned | - | - | Returns `PSLVERR` |
 
 ## Bug-Injection & Verification Results
 
